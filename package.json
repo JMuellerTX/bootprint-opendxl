@@ -10,9 +10,9 @@
     "test": "mocha --recursive"
   },
   "dependencies": {
-    "bootprint": "^1.0.0",
-    "bootprint-json-schema": "^1.0.0",
-    "handlebars": "^4.0.0"
+    "bootprint": "^4.0.4",
+    "bootprint-json-schema": "^4.0.4",
+    "handlebars": "^4.7.9"
   },
   "repository": {
     "type": "git",
@@ -23,10 +23,10 @@
   },
   "homepage": "https://github.com/opendxl/bootprint-opendxl",
   "peerDependencies": {
-    "bootprint": "^1.0.0"
+    "bootprint": "^4.0.4"
   },
   "devDependencies": {
-    "mocha": "^2.3.3",
+    "mocha": "^10.7.3",
     "trace-and-clarify-if-possible": "^1.0.0"
   },
   "keywords": [
