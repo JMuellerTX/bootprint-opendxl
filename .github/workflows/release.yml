@@ -1,0 +1,129 @@
+name: Release
+
+# Cuts a GitHub release from a tag, with a drop-in npm tarball attached.
+#
+#   git tag -a v0.1.4+fork.1 -m "..." && git push origin v0.1.4+fork.1
+#
+# The tarball keeps the package name `bootprint-opendxl`, so it replaces the
+# published 0.1.4 in place:
+#
+#   npm install -g "<release tarball url>"
+#
+# That matters because the published 0.1.4 still depends on bootprint 1.x from
+# 2016 and everything under it. This fork moved to bootprint 4, and the
+# opendxl-environment image installs the template module globally - a URL is
+# the only way to get the fixed one there.
+#
+# Nothing is published to npmjs.com: the name belongs to the upstream project,
+# and a fork occupying a name it does not own is a supply-chain problem, not a
+# convenience. The version carries `+fork.n` as build metadata, which semver
+# ignores when matching ranges, so the fork still satisfies a `^0.1.x`
+# dependency while `npm ls` shows which one is installed.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build the release from"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.inputs.tag || github.ref }}
+        fetch-depth: 0
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22.x
+
+    - name: Check the tag against the package version
+      run: |
+        set -eu
+        tag="${{ github.event.inputs.tag || github.ref_name }}"
+        version="$(node -p "require('./package.json').version")"
+        echo "tag=$tag version=$version"
+        [ "${tag#v}" = "$version" ]
+
+    - name: Install and test
+      run: |
+        npm install
+        npm test
+
+    - name: Pack the drop-in tarball
+      run: |
+        set -eu
+        mkdir -p release
+        npm pack --pack-destination release
+        ls -l release
+
+    # A tarball that packs is not the same as a tarball that installs. This
+    # installs it the way the environment image does and renders one of the
+    # examples with it, so a missing file in `files` cannot reach a release.
+    - name: Verify the tarball installs and renders
+      run: |
+        set -eu
+        tarball="$(ls release/*.tgz)"
+        mkdir -p /tmp/verify && cd /tmp/verify
+        npm init -y > /dev/null
+        npm install bootprint "$GITHUB_WORKSPACE/$tarball"
+        node -e "
+          const { Bootprint } = require('bootprint');
+          const module_ = require('bootprint-opendxl');
+          new Bootprint(module_, {})
+            .run('$GITHUB_WORKSPACE/examples/acme.json', 'out')
+            .then(() => {
+              const fs = require('fs');
+              if (!fs.existsSync('out/index.html')) { throw new Error('no index.html'); }
+              console.log('rendered', fs.statSync('out/index.html').size, 'bytes');
+            })
+            .catch(e => { console.error(e); process.exit(1); });
+        "
+
+    - name: Checksums
+      run: |
+        cd release
+        sha256sum * > SHA256SUMS
+        cat SHA256SUMS
+
+    - name: Release notes
+      run: |
+        set -eu
+        tag="${{ github.event.inputs.tag || github.ref_name }}"
+        tarball="$(basename release/*.tgz)"
+        {
+          echo "Built from \`$tag\` by \`.github/workflows/release.yml\`; \`SHA256SUMS\` covers the files below."
+          echo
+          echo "This template module is not published to npmjs.com - the name there belongs to the"
+          echo "upstream project. Install the tarball directly:"
+          echo
+          echo "    npm install -g bootprint \"https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$tarball\""
+          echo
+          echo "It keeps the package name \`bootprint-opendxl\`, so it replaces the published 0.1.4"
+          echo "and its bootprint 1.x dependency tree in place."
+        } > notes.md
+        cat notes.md
+
+    - name: Create or update the release
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        set -eu
+        tag="${{ github.event.inputs.tag || github.ref_name }}"
+        if gh release view "$tag" >/dev/null 2>&1; then
+          gh release upload "$tag" release/* --clobber
+        else
+          gh release create "$tag" release/* --title "$tag" --notes-file notes.md
+        fi

@@ -1,6 +1,6 @@
 {
   "name": "bootprint-opendxl",
-  "version": "0.1.4",
+  "version": "0.1.4+fork.1",
   "author": "McAfee LLC",
   "description": "Converts an OpenDXL-definition into a static html page",
   "main": "index.js",
