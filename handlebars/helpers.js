@@ -2,13 +2,26 @@ var Handlebars = require('handlebars')
 
 module.exports = {
   'opendxl--normalize-service-request': function (topic, options) {
-    return topic.replace('#/requests/', '').replace(/~1/g, '/')
+    return topic.replace('#/requests/', '').replace(/~1/g, '/').replace(/~0/g, '~')
   },
   'opendxl--normalize-solution-event': function (topic, options) {
-    return topic.replace('#/events/', '').replace(/~1/g, '/')
+    return topic.replace('#/events/', '').replace(/~1/g, '/').replace(/~0/g, '~')
   },
   'opendxl--normalize-solution-service': function (topic, options) {
-    return topic.replace('#/services/', '').replace(/~1/g, '/')
+    return topic.replace('#/services/', '').replace(/~1/g, '/').replace(/~0/g, '~')
+  },
+  'opendxl-safe-url': function (url) {
+    if (typeof url !== 'string') {
+      return ''
+    }
+    var trimmed = url.trim()
+    // Strip ASCII control characters and whitespace when checking the scheme
+    var normalized = trimmed.replace(/[\x00-\x20]+/g, '').toLowerCase()
+    if (/^[a-z][a-z0-9+.-]*:/.test(normalized) &&
+        !/^(https?|mailto):/.test(normalized)) {
+      return ''
+    }
+    return trimmed
   },
   'opendxl-json-schema--resolve-ref': function (reference, options) {
       return opendxlResolveRef(reference, options)
@@ -23,8 +36,8 @@ module.exports = {
     return opendxlHasIncomingOrOutgoingEvents(false, events, options)
   },
   'eachSortedRef': function (context, options) {
-      if (typeof context !== 'object') {
-          return ret
+      if (!Array.isArray(context)) {
+          return ''
       }
       var m = {}
       context.forEach(function (el) {
@@ -67,7 +80,7 @@ function opendxlHasIncomingOrOutgoingEvents(isIncoming, events, options) {
 }
 
 function opendxlResolveRef (reference, options) {
-    if (reference.lastIndexOf('#', 0) < 0) {
+    if (typeof reference !== 'string' || reference.lastIndexOf('#', 0) < 0) {
         console.warn('Remote references not supported yet. Reference must start with "#" (but was ' + reference + ')')
         return {}
     }
@@ -76,9 +89,13 @@ function opendxlResolveRef (reference, options) {
     var hashParts = hash.split('/')
     var current = options.data.root
     hashParts.forEach(function (hashPart) {
-        hashPart = hashPart.replace(/~1/g, '/')
+        hashPart = hashPart.replace(/~1/g, '/').replace(/~0/g, '~')
         if (hashPart.trim().length > 0) {
-            if (typeof current === 'undefined') {
+            if (hashPart === '__proto__' || hashPart === 'constructor' || hashPart === 'prototype') {
+                throw new Error("Reference '" + reference + "' contains disallowed key '" + hashPart + "'.")
+            }
+            if (current === null || typeof current !== 'object' ||
+                !Object.prototype.hasOwnProperty.call(current, hashPart)) {
                 throw new Error("Reference '" + reference + "' cannot be resolved. '" + hashPart + "' is undefined.")
             }
             current = current[hashPart]

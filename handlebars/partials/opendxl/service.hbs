@@ -1,6 +1,6 @@
 <div id="service-{{htmlId serviceKey}}" class="opendxl--panel-service panel">
     <div class="panel-heading">
-        <h3 class="panel-title"><span class="name"><strong>{{serviceKey}}</strong></h3>        
+        <h3 class="panel-title"><span class="name"><strong>{{serviceKey}}</strong></span></h3>        
     </div>
     <div class="panel-body">    
         {{#if service.info.description}}
@@ -48,7 +48,7 @@
                 </table>
             {{/if}}
             
-            {{#if service.metadata.properties}}
+            {{#if service.metadata}}
                 <table class="table">
                         <thead>
                             <tr>
@@ -58,7 +58,7 @@
                             </tr>
                         </thead>
                         <tbody>   
-                        {{#eachSorted service.metadata.properties}}
+                        {{#eachSorted service.metadata}}
                             <tr>
                                 <td>
                                     {{@key}}

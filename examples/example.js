@@ -1,4 +1,5 @@
 var path = require('path');
+var Bootprint = require('bootprint').Bootprint;
 
 var schemas = {
   "acme.json": "acme_json_out",
@@ -6,11 +7,8 @@ var schemas = {
 };
 
 for (var name in schemas) {
-  require('bootprint')
-    .load(require('../'))
-    .merge({/* Any other configuration */})
-    .build(path.join(__dirname, name), "target/" + schemas[name])
-    .generate()
-    .done(console.log);
+  new Bootprint(require('../'), {/* Any other configuration */})
+    .run(path.join(__dirname, name), "target/" + schemas[name])
+    .then(console.log, console.error);
 }
 
